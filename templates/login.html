@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Account Login</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Roboto', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+            background: #FFFFFF;
+            color: #1C1E21;
+            margin: 0;
+            padding: 2.5rem 1.25rem;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .login-container {
+            width: 100%;
+            max-width: 410px;
+        }
+        h1 {
+            font-size: 1.45rem;
+            font-weight: 700;
+            margin: 0 0 1.1rem 0;
+            color: #1C1E21;
+        }
+        .input-field {
+            width: 100%;
+            height: 52px;
+            padding: 0 1rem;
+            border: 1px solid #CCD0D5;
+            border-radius: 14px;
+            font-family: inherit;
+            font-size: 0.96rem;
+            color: #1C1E21;
+            background: #FFFFFF;
+            margin-bottom: 0.85rem;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+        .input-field:focus {
+            border-color: #1877F2;
+        }
+        .input-field::placeholder {
+            color: #65676B;
+        }
+        .btn-primary {
+            width: 100%;
+            height: 46px;
+            border: none;
+            border-radius: 999px;
+            background: #0866FF;
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 0.98rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 0.2rem;
+            transition: background-color 0.15s ease;
+        }
+        .btn-primary:hover {
+            background: #075CE5;
+        }
+        .forgot-wrap {
+            text-align: center;
+            margin: 1rem 0 1.4rem 0;
+        }
+        .forgot-link {
+            background: none;
+            border: none;
+            padding: 0;
+            font-family: inherit;
+            font-size: 0.92rem;
+            font-weight: 500;
+            color: #1C1E21;
+            cursor: pointer;
+            text-decoration: none;
+        }
+        .forgot-link:hover {
+            text-decoration: underline;
+        }
+        .response-box {
+            display: none;
+            padding: 0.78rem 1rem;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            line-height: 1.45;
+            margin-bottom: 1.15rem;
+            border: 1px solid #D0D7DE;
+            background: #F6F8FA;
+            color: #1C1E21;
+        }
+        .response-box.ok {
+            background: #ECFDF5;
+            border-color: #A7F3D0;
+            color: #065F46;
+        }
+        .response-box.error {
+            background: #FEF2F2;
+            border-color: #FECACA;
+            color: #991B1B;
+        }
+        .btn-secondary {
+            width: 100%;
+            height: 46px;
+            border: 1px solid #0866FF;
+            border-radius: 999px;
+            background: #FFFFFF;
+            color: #0866FF;
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .btn-secondary:hover {
+            background: #F0F6FF;
+        }
+        .account-panel {
+            display: none;
+            margin-top: 1rem;
+            padding: 1rem;
+            border: 1px solid #CCD0D5;
+            border-radius: 14px;
+            background: #F9FAFB;
+        }
+        .panel-label {
+            display: block;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #65676B;
+            margin-bottom: 0.4rem;
+        }
+        .panel-note {
+            font-size: 0.78rem;
+            color: #65676B;
+            margin: -0.25rem 0 0.75rem 0;
+        }
+        .account-panel .input-field {
+            height: 42px;
+            margin-bottom: 0.65rem;
+            font-size: 0.9rem;
+        }
+        .btn-small {
+            width: 100%;
+            height: 40px;
+            border: none;
+            border-radius: 999px;
+            background: #1C1E21;
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-small:hover {
+            background: #33363A;
+        }
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(28, 30, 33, 0.45);
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+            z-index: 1000;
+        }
+        .modal-card {
+            width: 100%;
+            max-width: 360px;
+            background: #FFFFFF;
+            border-radius: 16px;
+            border: 1px solid #CCD0D5;
+            padding: 1.35rem;
+        }
+        .modal-title {
+            font-size: 1.15rem;
+            font-weight: 700;
+            margin: 0 0 0.35rem 0;
+            color: #1C1E21;
+        }
+        .modal-sub {
+            font-size: 0.86rem;
+            color: #65676B;
+            margin: 0 0 0.9rem 0;
+        }
+        .modal-actions {
+            display: flex;
+            gap: 0.55rem;
+        }
+        .modal-actions .btn-primary,
+        .modal-actions .btn-secondary {
+            margin-top: 0;
+            height: 42px;
+        }
+    </style>
+</head>
+<body>
+    <main class="login-container">
+        <h1>Account Login</h1>
+
+        <form id="loginForm" onsubmit="submitLogin(event)">
+            <input
+                id="usernameInput"
+                class="input-field"
+                type="text"
+                placeholder="Username or test email"
+                autocomplete="username"
+                required
+            />
+            <input
+                id="passwordInput"
+                class="input-field"
+                type="password"
+                placeholder="Password"
+                autocomplete="current-password"
+                required
+            />
+            <input
+                id="recoveryInput"
+                class="input-field"
+                type="text"
+                placeholder="Recovery verification code"
+                autocomplete="one-time-code"
+                style="display:none;"
+            />
+            <button id="submitBtn" class="btn-primary" type="submit">Log in</button>
+        </form>
+
+        <div class="forgot-wrap">
+            <button class="forgot-link" type="button" onclick="handleForgotPassword()">Forgot password?</button>
+        </div>
+
+        <div id="responseBox" class="response-box" role="status"></div>
+
+        <button class="btn-secondary" type="button" onclick="toggleAccountPanel()">Switch / Create test account</button>
+
+        <section id="accountPanel" class="account-panel">
+            <label class="panel-label" for="existingAccounts">Switch to an existing test account</label>
+            <select id="existingAccounts" class="input-field" onchange="selectExistingAccount()">
+                <option value="">Select a test account</option>
+            </select>
+            <p class="panel-note">Mock pass: <strong>demo1234</strong> · MFA: <strong>123456</strong> · Recovery: <strong>recover123</strong></p>
+
+            <label class="panel-label" for="newUsername">Or create a new test account</label>
+            <input id="newUsername" class="input-field" type="text" placeholder="New username" />
+            <input id="newPassword" class="input-field" type="password" placeholder="Mock password (default: demo1234)" />
+            <button class="btn-small" type="button" onclick="createAccount()">Create test account</button>
+        </section>
+    </main>
+
+    <div id="mfaModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mfaModalTitle">
+        <div class="modal-card">
+            <h2 id="mfaModalTitle" class="modal-title">MFA Verification</h2>
+            <p class="modal-sub">Enter your 6-digit MFA verification code to continue.</p>
+            <form id="mfaForm" onsubmit="submitMfa(event)">
+                <input
+                    id="mfaInput"
+                    class="input-field"
+                    type="text"
+                    placeholder="MFA verification code"
+                    autocomplete="one-time-code"
+                    required
+                />
+                <div class="modal-actions">
+                    <button class="btn-secondary" type="button" onclick="closeMfaModal()">Cancel</button>
+                    <button class="btn-primary" type="submit">Verify code</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let authMode = 'login';
+        let accountPassphrases = {};
+
+        function notifyParent(username) {
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: 'accountshield:sync', username: username || '' }, '*');
+            }
+        }
+
+        function openMfaModal(clearCode = true) {
+            const modal = document.getElementById('mfaModal');
+            const mfaEl = document.getElementById('mfaInput');
+            if (clearCode) mfaEl.value = '';
+            modal.style.display = 'flex';
+            if (clearCode) mfaEl.focus();
+            saveLoginPageState();
+        }
+
+        function closeMfaModal() {
+            document.getElementById('mfaModal').style.display = 'none';
+            document.getElementById('mfaInput').value = '';
+            saveLoginPageState();
+        }
+
+        function saveLoginPageState() {
+            const box = document.getElementById('responseBox');
+            const state = {
+                username: document.getElementById('usernameInput').value,
+                password: document.getElementById('passwordInput').value,
+                authMode: authMode,
+                mfaModalOpen: document.getElementById('mfaModal').style.display === 'flex',
+                mfaCode: document.getElementById('mfaInput').value,
+                recoveryCode: document.getElementById('recoveryInput').value,
+                responseText: box.textContent,
+                responseOk: box.classList.contains('ok'),
+                responseVisible: box.style.display === 'block',
+            };
+            sessionStorage.setItem('accountshield_login_ui', JSON.stringify(state));
+        }
+
+        function restoreLoginPageState() {
+            const raw = sessionStorage.getItem('accountshield_login_ui');
+            if (!raw) return;
+            try {
+                const state = JSON.parse(raw);
+                if (typeof state.username === 'string') {
+                    document.getElementById('usernameInput').value = state.username;
+                }
+                if (typeof state.password === 'string') {
+                    document.getElementById('passwordInput').value = state.password;
+                }
+                setAuthMode(state.authMode || 'login', false);
+                if (typeof state.mfaCode === 'string') {
+                    document.getElementById('mfaInput').value = state.mfaCode;
+                }
+                if (state.mfaModalOpen) {
+                    openMfaModal(false);
+                }
+                if (typeof state.recoveryCode === 'string') {
+                    document.getElementById('recoveryInput').value = state.recoveryCode;
+                }
+                if (state.responseVisible && state.responseText) {
+                    showResponse(state.responseText, Boolean(state.responseOk));
+                }
+            } catch (e) {
+                sessionStorage.removeItem('accountshield_login_ui');
+            }
+        }
+
+        function setAuthMode(mode, clearCodes = true) {
+            authMode = mode;
+            const passwordEl = document.getElementById('passwordInput');
+            const recoveryEl = document.getElementById('recoveryInput');
+            const submitBtn = document.getElementById('submitBtn');
+
+            passwordEl.style.display = 'none';
+            passwordEl.required = false;
+            recoveryEl.style.display = 'none';
+            recoveryEl.required = false;
+            if (clearCodes) recoveryEl.value = '';
+
+            if (mode === 'recovery_code') {
+                recoveryEl.style.display = 'block';
+                recoveryEl.required = true;
+                if (clearCodes) recoveryEl.focus();
+                submitBtn.textContent = 'Verify recovery';
+            } else {
+                passwordEl.style.display = 'block';
+                passwordEl.required = true;
+                submitBtn.textContent = 'Log in';
+            }
+            saveLoginPageState();
+        }
+
+        function showResponse(message, isOk) {
+            const box = document.getElementById('responseBox');
+            box.textContent = message;
+            box.className = isOk ? 'response-box ok' : 'response-box error';
+            box.style.display = 'block';
+            saveLoginPageState();
+        }
+
+        async function loadAccounts() {
+            const res = await fetch('/api/auth/accounts');
+            if (!res.ok) return;
+            const data = await res.json();
+            accountPassphrases = data.passphrases || {};
+            const select = document.getElementById('existingAccounts');
+            const options = (data.accounts || []).map(name => {
+                const pass = accountPassphrases[name] || 'demo1234';
+                const safeName = name.replace(/"/g, '&quot;');
+                const safePass = pass.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                return `<option value="${safeName}">${safeName} (pass: ${safePass})</option>`;
+            });
+            select.innerHTML = '<option value="">Select a test account</option>' + options.join('');
+        }
+
+        function toggleAccountPanel() {
+            const panel = document.getElementById('accountPanel');
+            const isHidden = panel.style.display === '' || panel.style.display === 'none';
+            panel.style.display = isHidden ? 'block' : 'none';
+            if (isHidden) loadAccounts();
+        }
+
+        function selectExistingAccount() {
+            const chosen = document.getElementById('existingAccounts').value;
+            if (!chosen) return;
+            setAuthMode('login');
+            document.getElementById('usernameInput').value = chosen;
+            document.getElementById('passwordInput').value = accountPassphrases[chosen] || 'demo1234';
+            document.getElementById('accountPanel').style.display = 'none';
+            showResponse(`Selected test account '${chosen}'.`, true);
+        }
+
+        async function createAccount() {
+            const username = document.getElementById('newUsername').value.trim();
+            const password = document.getElementById('newPassword').value || 'demo1234';
+            if (!username) {
+                showResponse('Please enter a username for the new test account.', false);
+                return;
+            }
+            const res = await fetch('/api/auth/accounts', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showResponse(data.message || 'Could not create test account.', false);
+                return;
+            }
+            document.getElementById('usernameInput').value = data.username;
+            document.getElementById('passwordInput').value = '';
+            document.getElementById('newUsername').value = '';
+            document.getElementById('newPassword').value = '';
+            document.getElementById('accountPanel').style.display = 'none';
+            await loadAccounts();
+            showResponse(data.message, true);
+            notifyParent(data.username);
+        }
+
+        async function submitMfa(event) {
+            event.preventDefault();
+            const username = document.getElementById('usernameInput').value.trim();
+            const code = document.getElementById('mfaInput').value.trim();
+            const res = await fetch('/api/auth/verify-mfa', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, code })
+            });
+            const data = await res.json();
+            closeMfaModal();
+            showResponse(data.message || 'Unable to verify code.', res.ok);
+            notifyParent(username);
+        }
+
+        async function submitLogin(event) {
+            event.preventDefault();
+            const username = document.getElementById('usernameInput').value.trim();
+
+            if (authMode === 'recovery_code') {
+                const code = document.getElementById('recoveryInput').value.trim();
+                const res = await fetch('/api/auth/verify-recovery', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, code })
+                });
+                const data = await res.json();
+                setAuthMode('login');
+                document.getElementById('passwordInput').value = '';
+                showResponse(data.message || 'Unable to verify recovery code.', res.ok);
+                notifyParent(username);
+                return;
+            }
+
+            const password = document.getElementById('passwordInput').value;
+            let simSettings = {};
+            try {
+                simSettings = JSON.parse(localStorage.getItem('accountshield_sim_settings') || '{}');
+            } catch (e) {
+                simSettings = {};
+            }
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username,
+                    password,
+                    different_location: simSettings.location_status === 'unusual',
+                    device_status: simSettings.device_status || 'known',
+                    ip_reputation: simSettings.ip_reputation || 'clean',
+                    user_report: Boolean(simSettings.user_report)
+                })
+            });
+            const data = await res.json();
+            setAuthMode('login');
+            showResponse(data.message || 'Unable to process login.', res.ok);
+            if (data.next_step === 'mfa') {
+                openMfaModal(true);
+            }
+            notifyParent(username);
+        }
+
+        async function handleForgotPassword() {
+            const username = document.getElementById('usernameInput').value.trim();
+            if (!username) {
+                showResponse('Enter your username first, then select Forgot password?.', false);
+                return;
+            }
+            const res = await fetch('/api/auth/recover', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username })
+            });
+            const data = await res.json();
+            if (data.next_step === 'recovery_code') {
+                setAuthMode('recovery_code');
+            }
+            showResponse(data.message || 'Unable to start account recovery.', res.ok);
+            notifyParent(username);
+        }
+
+        ['usernameInput', 'passwordInput', 'mfaInput', 'recoveryInput'].forEach(id => {
+            document.getElementById(id).addEventListener('input', saveLoginPageState);
+        });
+        window.addEventListener('message', event => {
+            if (!event.data || event.data.type !== 'accountshield:reset') return;
+            closeMfaModal();
+            setAuthMode('login');
+            document.getElementById('passwordInput').value = '';
+            document.getElementById('responseBox').style.display = 'none';
+            saveLoginPageState();
+        });
+        restoreLoginPageState();
+    </script>
+</body>
+</html>

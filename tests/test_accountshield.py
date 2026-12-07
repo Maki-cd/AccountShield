@@ -229,6 +229,256 @@ class AccountShieldTestCase(unittest.TestCase):
         project_root = Path(__file__).resolve().parent.parent
         self.assertEqual(Path(db.DB_NAME).resolve(), (project_root / "accountshield.db").resolve())
 
+    def test_slice_1_pure_account_login_page(self):
+        """Slice 1: /login renders a pure Account Login card without embedded simulator controls."""
+        res = self.client.get("/login")
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+        for expected in [
+            "Account Login",
+            "Username or test email",
+            "Password",
+            "Log in",
+            "Forgot password?",
+            "Switch / Create test account",
+            "saveLoginPageState",
+            "sessionStorage",
+            "notifyParent",
+        ]:
+            self.assertIn(expected, html)
+        self.assertNotIn("Go Back", html)
+        self.assertNotIn("Different Location", html)
+
+        dash_html = self.client.get("/").get_data(as_text=True)
+        self.assertIn('id="loginDrawer"', dash_html)
+        self.assertIn("toggleLoginDrawer()", dash_html)
+
+        for excluded in [
+            "Show All Buttons",
+            "Validate &amp; Classify Simulator",
+            "Event Trigger Buttons",
+            "Live FSM State Diagram",
+            "FSM Transition Table",
+        ]:
+            self.assertNotIn(excluded, html)
+
+    def test_slice_1_backend_login_monitoring_and_account_creation(self):
+        """Slice 1: Standard login, new-device monitoring, restored completion, and account creation."""
+        # Create a new mock test account
+        create_res = self.client.post(
+            "/api/auth/accounts",
+            json={"username": "slice1_user", "password": "pass1234"},
+        )
+        self.assertEqual(create_res.status_code, 201)
+
+        # Verify GET /api/auth/accounts returns seeded accounts & mock passphrases (without alice/bob)
+        accts_res = self.client.get("/api/auth/accounts").get_json()
+        self.assertEqual(accts_res["accounts"], ["juan_faculty", "juli_student", "slice1_user", "test_user"])
+        self.assertEqual(accts_res["passphrases"]["juli_student"], db.DEFAULT_PASSPHRASE)
+        self.assertEqual(accts_res["passphrases"]["slice1_user"], "pass1234")
+
+        # Duplicate creation returns 409
+        dup_res = self.client.post(
+            "/api/auth/accounts",
+            json={"username": "slice1_user", "password": "pass1234"},
+        )
+        self.assertEqual(dup_res.status_code, 409)
+
+        # First sign-in from unrecognized device moves NORMAL -> MONITORING
+        login1 = self.client.post(
+            "/api/auth/login",
+            json={"username": "slice1_user", "password": "pass1234"},
+        )
+        self.assertEqual(login1.status_code, 200)
+        self.assertEqual(login1.get_json()["next_step"], "signed_in")
+        self.assertIn("new device", login1.get_json()["message"])
+        self.assertEqual(db.get_account("slice1_user", db_name=self.db_path)["current_state"], "MONITORING")
+
+        # Second sign-in from the same recognized browser cookie moves MONITORING -> NORMAL
+        login2 = self.client.post(
+            "/api/auth/login",
+            json={"username": "slice1_user", "password": "pass1234"},
+        )
+        self.assertEqual(login2.status_code, 200)
+        self.assertEqual(login2.get_json()["message"], "Signed in as slice1_user.")
+        self.assertEqual(db.get_account("slice1_user", db_name=self.db_path)["current_state"], "NORMAL")
+
+        # Login with different_location=True from recognized device triggers MONITORING (new_device)
+        diff_loc = self.client.post(
+            "/api/auth/login",
+            json={"username": "slice1_user", "password": "pass1234", "different_location": True},
+        )
+        self.assertEqual(diff_loc.status_code, 200)
+        self.assertIn("different location", diff_loc.get_json()["message"])
+        self.assertEqual(db.get_account("slice1_user", db_name=self.db_path)["current_state"], "MONITORING")
+
+        # Subsequent login with different_location=False returns MONITORING -> NORMAL
+        norm_loc = self.client.post(
+            "/api/auth/login",
+            json={"username": "slice1_user", "password": "pass1234", "different_location": False},
+        )
+        self.assertEqual(norm_loc.status_code, 200)
+        self.assertEqual(db.get_account("slice1_user", db_name=self.db_path)["current_state"], "NORMAL")
+
+        # Settings: device_status='new' triggers MONITORING; user_report=True in MONITORING triggers MFA_CHALLENGE
+        new_dev = self.client.post(
+            "/api/auth/login",
+            json={"username": "slice1_user", "password": "pass1234", "device_status": "new"},
+        )
+        self.assertEqual(new_dev.status_code, 200)
+        self.assertEqual(db.get_account("slice1_user", db_name=self.db_path)["current_state"], "MONITORING")
+
+        rep = self.client.post(
+            "/api/auth/login",
+            json={"username": "slice1_user", "password": "pass1234", "user_report": True},
+        )
+        self.assertEqual(rep.status_code, 403)
+        self.assertEqual(rep.get_json()["next_step"], "mfa")
+        self.assertEqual(db.get_account("slice1_user", db_name=self.db_path)["current_state"], "MFA_CHALLENGE")
+
+        # Pass MFA back to MONITORING -> NORMAL before checking RESTORED_MONITORING
+        self.client.post("/api/auth/verify-mfa", json={"username": "slice1_user", "code": db.DEFAULT_MFA_CODE})
+        self.client.post("/api/auth/login", json={"username": "slice1_user", "password": "pass1234"})
+
+        # Clean sign-in from recognized device in RESTORED_MONITORING completes monitoring -> NORMAL
+        for ev in ["new_device", "risk_increases", "mfa_failed", "continued_activity", "verified_recovery", "verification_passed"]:
+            self._post_event(ev, username="slice1_user")
+        self.assertEqual(db.get_account("slice1_user", db_name=self.db_path)["current_state"], "RESTORED_MONITORING")
+
+        login3 = self.client.post(
+            "/api/auth/login",
+            json={"username": "slice1_user", "password": "pass1234"},
+        )
+        self.assertEqual(login3.status_code, 200)
+        self.assertEqual(db.get_account("slice1_user", db_name=self.db_path)["current_state"], "NORMAL")
+
+    def test_slice_2_mfa_challenge_restriction_and_lockout(self):
+        """Slice 2: Failed attempts escalate to MFA, failed MFA restricts, continued failure locks."""
+        html = self.client.get("/login").get_data(as_text=True)
+        self.assertIn('id="mfaInput"', html)
+        self.assertIn("MFA verification code", html)
+
+        # 1st wrong password moves NORMAL -> MONITORING (2 attempts remaining)
+        r1 = self.client.post("/api/auth/login", json={"username": "juli_student", "password": "wrong"})
+        self.assertEqual(r1.status_code, 401)
+        self.assertIn("2 attempts remaining", r1.get_json()["message"])
+        self.assertEqual(db.get_account("juli_student", db_name=self.db_path)["current_state"], "MONITORING")
+
+        # 2nd wrong password stays in MONITORING (1 attempt remaining)
+        r2 = self.client.post("/api/auth/login", json={"username": "juli_student", "password": "wrong"})
+        self.assertEqual(r2.status_code, 401)
+        self.assertIn("1 attempt remaining", r2.get_json()["message"])
+        self.assertEqual(r2.get_json()["next_step"], "none")
+        self.assertEqual(db.get_account("juli_student", db_name=self.db_path)["current_state"], "MONITORING")
+
+        # 3rd wrong password escalates MONITORING -> MFA_CHALLENGE
+        r3 = self.client.post("/api/auth/login", json={"username": "juli_student", "password": "wrong"})
+        self.assertEqual(r3.status_code, 401)
+        self.assertEqual(r3.get_json()["next_step"], "mfa")
+        self.assertEqual(db.get_account("juli_student", db_name=self.db_path)["current_state"], "MFA_CHALLENGE")
+
+        # Login with correct password is blocked until MFA passes
+        blocked_mfa = self.client.post("/api/auth/login", json={"username": "juli_student", "password": db.DEFAULT_PASSPHRASE})
+        self.assertEqual(blocked_mfa.status_code, 403)
+        self.assertEqual(blocked_mfa.get_json()["next_step"], "mfa")
+
+        # Passing MFA moves MFA_CHALLENGE -> MONITORING
+        pass_mfa = self.client.post("/api/auth/verify-mfa", json={"username": "juli_student", "code": db.DEFAULT_MFA_CODE})
+        self.assertEqual(pass_mfa.status_code, 200)
+        self.assertEqual(pass_mfa.get_json()["next_step"], "signed_in")
+        self.assertEqual(db.get_account("juli_student", db_name=self.db_path)["current_state"], "MONITORING")
+
+        # Escalate back to MFA_CHALLENGE (3 failed attempts), then fail MFA -> RESTRICTED
+        for _ in range(3):
+            self.client.post("/api/auth/login", json={"username": "juli_student", "password": "wrong"})
+        self.assertEqual(db.get_account("juli_student", db_name=self.db_path)["current_state"], "MFA_CHALLENGE")
+
+        fail_mfa = self.client.post("/api/auth/verify-mfa", json={"username": "juli_student", "code": "000000"})
+        self.assertEqual(fail_mfa.status_code, 401)
+        self.assertEqual(db.get_account("juli_student", db_name=self.db_path)["current_state"], "RESTRICTED")
+
+        # Another wrong password while RESTRICTED locks the account -> LOCKED (REVOKED)
+        lock_res = self.client.post("/api/auth/login", json={"username": "juli_student", "password": "wrong"})
+        self.assertEqual(lock_res.status_code, 403)
+        self.assertEqual(lock_res.get_json()["next_step"], "recovery")
+        acct = db.get_account("juli_student", db_name=self.db_path)
+        self.assertEqual(acct["current_state"], "LOCKED")
+        self.assertEqual(acct["session_status"], "REVOKED")
+
+        # Valid password cannot bypass LOCKED
+        bypass = self.client.post("/api/auth/login", json={"username": "juli_student", "password": db.DEFAULT_PASSPHRASE})
+        self.assertEqual(bypass.status_code, 403)
+        self.assertEqual(bypass.get_json()["next_step"], "recovery")
+        self.assertEqual(db.get_account("juli_student", db_name=self.db_path)["current_state"], "LOCKED")
+
+    def test_slice_3_backend_recovery_and_full_cycle(self):
+        """Slice 3: Recovery failure/success, restored monitoring completion, and re-escalation."""
+        html = self.client.get("/login").get_data(as_text=True)
+        self.assertIn('id="recoveryInput"', html)
+        self.assertIn("Recovery verification code", html)
+
+        # Recovery is rejected when account is not LOCKED
+        not_locked = self.client.post("/api/auth/recover", json={"username": "juan_faculty"})
+        self.assertEqual(not_locked.status_code, 400)
+        self.assertEqual(db.get_account("juan_faculty", db_name=self.db_path)["current_state"], "NORMAL")
+
+        # Drive juan_faculty to LOCKED via 3 failed logins + failed MFA + continued failure
+        for _ in range(3):
+            self.client.post("/api/auth/login", json={"username": "juan_faculty", "password": "wrong"})
+        self.client.post("/api/auth/verify-mfa", json={"username": "juan_faculty", "code": "000000"})
+        self.client.post("/api/auth/login", json={"username": "juan_faculty", "password": "wrong"})
+        self.assertEqual(db.get_account("juan_faculty", db_name=self.db_path)["current_state"], "LOCKED")
+
+        # Start recovery -> RECOVERY
+        rec_start = self.client.post("/api/auth/recover", json={"username": "juan_faculty"})
+        self.assertEqual(rec_start.status_code, 200)
+        self.assertEqual(rec_start.get_json()["next_step"], "recovery_code")
+        self.assertEqual(db.get_account("juan_faculty", db_name=self.db_path)["current_state"], "RECOVERY")
+
+        # Failed recovery code falls back -> LOCKED
+        rec_fail = self.client.post(
+            "/api/auth/verify-recovery",
+            json={"username": "juan_faculty", "code": "wrong_code"},
+        )
+        self.assertEqual(rec_fail.status_code, 401)
+        self.assertEqual(rec_fail.get_json()["next_step"], "recovery")
+        self.assertEqual(db.get_account("juan_faculty", db_name=self.db_path)["current_state"], "LOCKED")
+
+        # Restart recovery and submit valid code -> RESTORED_MONITORING (REVOKED)
+        self.assertEqual(
+            self.client.post("/api/auth/recover", json={"username": "juan_faculty"}).status_code,
+            200,
+        )
+        rec_pass = self.client.post(
+            "/api/auth/verify-recovery",
+            json={"username": "juan_faculty", "code": db.DEFAULT_RECOVERY_CODE},
+        )
+        self.assertEqual(rec_pass.status_code, 200)
+        acct_restored = db.get_account("juan_faculty", db_name=self.db_path)
+        self.assertEqual(acct_restored["current_state"], "RESTORED_MONITORING")
+        self.assertEqual(acct_restored["session_status"], "REVOKED")
+
+        # Wrong password during RESTORED_MONITORING re-locks via risk_increases -> LOCKED
+        relock = self.client.post("/api/auth/login", json={"username": "juan_faculty", "password": "wrong"})
+        self.assertEqual(relock.status_code, 403)
+        self.assertEqual(db.get_account("juan_faculty", db_name=self.db_path)["current_state"], "LOCKED")
+
+        # Recover again and sign in cleanly from recognized browser cookie -> NORMAL (ACTIVE)
+        self.client.post("/api/auth/recover", json={"username": "juan_faculty"})
+        self.client.post(
+            "/api/auth/verify-recovery",
+            json={"username": "juan_faculty", "code": db.DEFAULT_RECOVERY_CODE},
+        )
+        clean_login = self.client.post(
+            "/api/auth/login",
+            json={"username": "juan_faculty", "password": db.DEFAULT_PASSPHRASE},
+        )
+        self.assertEqual(clean_login.status_code, 200)
+        self.assertEqual(clean_login.get_json()["next_step"], "signed_in")
+        acct_final = db.get_account("juan_faculty", db_name=self.db_path)
+        self.assertEqual(acct_final["current_state"], "NORMAL")
+        self.assertEqual(acct_final["session_status"], "ACTIVE")
+
     def test_multi_account_isolation_and_ui_elements(self):
         """Multi-account state isolation and required UI elements in index.html."""
         self._post_event("new_device", username="juli_student")
@@ -246,7 +496,7 @@ class AccountShieldTestCase(unittest.TestCase):
             "FSM Transition Table",
             "User Actions",
             "Administrator / Security Controls",
-            "Validate &amp; Classify Simulator",
+            "Account Login Simulation Settings",
             "Delete History",
             "No audit log entries yet.",
             "Show All Buttons",
