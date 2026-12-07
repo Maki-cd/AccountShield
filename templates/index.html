@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AccountShield FSM</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; background: #f8fafc; color: #1e293b; }
+        .card { background: white; padding: 1.5rem; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
+        .header { display: flex; justify-content: space-between; align-items: center; }
+        .badge { padding: 0.5rem 1rem; border-radius: 999px; font-weight: bold; font-size: 1rem; }
+        .NORMAL, .RESTORED_MONITORING { background: #dcfce7; color: #166534; }
+        .MONITORING, .MFA_CHALLENGE, .RECOVERY { background: #fef9c3; color: #854d0e; }
+        .RESTRICTED, .LOCKED { background: #fee2e2; color: #991b1b; }
+        .alert { padding: 0.75rem 1rem; border-radius: 6px; margin-top: 1rem; background: #e2e8f0; font-weight: 500; }
+        .alert.blocked { background: #fee2e2; color: #991b1b; }
+        .btn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.75rem; margin-top: 1rem; }
+        button { padding: 0.65rem 1rem; border: none; border-radius: 6px; background: #2563eb; color: white; font-weight: 600; cursor: pointer; }
+        button:hover { background: #1d4ed8; }
+        button.reset { background: #64748b; }
+        button.reset:hover { background: #475569; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
+        th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f1f5f9; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="header">
+            <div>
+                <h2 style="margin:0;">AccountShield FSM</h2>
+                <small>Account: <strong>test_user</strong></small>
+            </div>
+            <div>
+                <span id="stateBadge" class="badge NORMAL">NORMAL</span>
+                <button class="reset" onclick="resetDemo()" style="margin-left: 10px;">Reset</button>
+            </div>
+        </div>
+        <div id="responseBox" class="alert">System ready. Trigger an event below.</div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;">Event Simulator</h3>
+        <div class="btn-grid">
+            <button onclick="sendEvent('normal_login')">Normal Login</button>
+            <button onclick="sendEvent('new_device')">New Device / Location</button>
+            <button onclick="sendEvent('risk_increases')">Risk Increases</button>
+            <button onclick="sendEvent('mfa_passed')">MFA Passed</button>
+            <button onclick="sendEvent('mfa_failed')">MFA Failed</button>
+            <button onclick="sendEvent('continued_activity')">Continued Activity</button>
+            <button onclick="sendEvent('verified_recovery')">Verified Recovery</button>
+            <button onclick="sendEvent('verification_passed')">Verification Passed</button>
+            <button onclick="sendEvent('monitoring_complete')">Monitoring Complete</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;">Audit Log</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>From</th>
+                    <th>Event</th>
+                    <th>To</th>
+                    <th>Status</th>
+                    <th>Response</th>
+                </tr>
+            </thead>
+            <tbody id="logTable"></tbody>
+        </table>
+    </div>
+
+    <script>
+        async function loadStatus() {
+            const res = await fetch('/api/status');
+            const data = await res.json();
+            updateUI(data.state, data.logs);
+        }
+
+        async function sendEvent(eventName) {
+            const res = await fetch('/api/event', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ event: eventName })
+            });
+            const data = await res.json();
+            const box = document.getElementById('responseBox');
+            box.textContent = data.result.response;
+            box.className = data.result.allowed ? 'alert' : 'alert blocked';
+            updateUI(data.state, data.logs);
+        }
+
+        async function resetDemo() {
+            const res = await fetch('/api/reset', { method: 'POST' });
+            const data = await res.json();
+            document.getElementById('responseBox').textContent = 'Account reset to NORMAL.';
+            document.getElementById('responseBox').className = 'alert';
+            updateUI(data.state, data.logs);
+        }
+
+        function updateUI(state, logs) {
+            const badge = document.getElementById('stateBadge');
+            badge.textContent = state;
+            badge.className = 'badge ' + state;
+
+            const tbody = document.getElementById('logTable');
+            tbody.innerHTML = logs.map(log => `
+                <tr>
+                    <td>${log.timestamp}</td>
+                    <td>${log.previous_state}</td>
+                    <td><code>${log.event}</code></td>
+                    <td><strong>${log.next_state}</strong></td>
+                    <td>${log.allowed ? '✅ Allowed' : '⛔ Blocked'}</td>
+                    <td>${log.response}</td>
+                </tr>
+            `).join('');
+        }
+
+        loadStatus();
+    </script>
+</body>
+</html>
