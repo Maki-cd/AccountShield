@@ -12,8 +12,8 @@ DB_NAME = os.environ.get("ACCOUNTSHIELD_DB_PATH", str(BASE_DIR / "accountshield.
 DEFAULT_USER = "test_user"
 SEED_ACCOUNTS = [
     "test_user",
-    "alice_student",
-    "bob_faculty",
+    "juli_student",
+    "juan_faculty",
 ]
 
 
@@ -63,7 +63,7 @@ def init_db(db_name: str | Path = DB_NAME) -> None:
         conn.commit()
 
 
-def list_accounts(db_name: str = DB_NAME) -> list[dict]:
+def list_accounts(db_name: str | Path = DB_NAME) -> list[dict]:
     """Return all simulated accounts ordered by username."""
     with closing(_connect(db_name)) as conn:
         conn.row_factory = sqlite3.Row
@@ -72,7 +72,7 @@ def list_accounts(db_name: str = DB_NAME) -> list[dict]:
         return [dict(row) for row in c.fetchall()]
 
 
-def get_account(username: str, db_name: str = DB_NAME) -> dict | None:
+def get_account(username: str, db_name: str | Path = DB_NAME) -> dict | None:
     """Return account record for username, or None if not found."""
     with closing(_connect(db_name)) as conn:
         conn.row_factory = sqlite3.Row
@@ -85,7 +85,7 @@ def get_account(username: str, db_name: str = DB_NAME) -> dict | None:
         return dict(row) if row else None
 
 
-def update_state_and_log(username: str, result: dict, db_name: str = DB_NAME) -> None:
+def update_state_and_log(username: str, result: dict, db_name: str | Path = DB_NAME) -> None:
     """Persist state/session changes (when allowed) and record the transition in audit_logs."""
     with closing(_connect(db_name)) as conn:
         c = conn.cursor()
@@ -113,7 +113,7 @@ def update_state_and_log(username: str, result: dict, db_name: str = DB_NAME) ->
         conn.commit()
 
 
-def get_audit_logs(username: str, db_name: str = DB_NAME) -> list[dict]:
+def get_audit_logs(username: str, db_name: str | Path = DB_NAME) -> list[dict]:
     """Return audit log entries for username, newest first."""
     with closing(_connect(db_name)) as conn:
         conn.row_factory = sqlite3.Row
@@ -125,7 +125,7 @@ def get_audit_logs(username: str, db_name: str = DB_NAME) -> list[dict]:
         return [dict(row) for row in c.fetchall()]
 
 
-def clear_audit_logs(username: str | None = None, db_name: str = DB_NAME) -> int:
+def clear_audit_logs(username: str | None = None, db_name: str | Path = DB_NAME) -> int:
     """Delete audit log entries for username (or all accounts if None) without altering state."""
     with closing(_connect(db_name)) as conn:
         c = conn.cursor()
@@ -138,7 +138,7 @@ def clear_audit_logs(username: str | None = None, db_name: str = DB_NAME) -> int
         return deleted_count
 
 
-def reset_account(username: str, db_name: str = DB_NAME) -> None:
+def reset_account(username: str, db_name: str | Path = DB_NAME) -> None:
     """Reset account to NORMAL / ACTIVE and clear its audit logs."""
     with closing(_connect(db_name)) as conn:
         c = conn.cursor()

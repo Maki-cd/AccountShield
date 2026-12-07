@@ -17,7 +17,7 @@ STATE_METADATA = {
     "NORMAL": {
         "symbol": "N",
         "label": "Normal",
-        "description": "Standard account state with full access.",
+        "description": "Normal access with no active restrictions.",
         "accepting": True,
         "allow_sensitive_actions": True,
         "session_policy": "ACTIVE",
@@ -25,7 +25,7 @@ STATE_METADATA = {
     "MONITORING": {
         "symbol": "M",
         "label": "Monitoring",
-        "description": "Added security checks after unusual activity.",
+        "description": "Extra monitoring is active after unusual activity.",
         "accepting": False,
         "allow_sensitive_actions": True,
         "session_policy": "ACTIVE",
@@ -33,7 +33,7 @@ STATE_METADATA = {
     "MFA_CHALLENGE": {
         "symbol": "C",
         "label": "MFA Challenge",
-        "description": "Multi-factor authentication required before continuing.",
+        "description": "User needs to pass MFA before continuing.",
         "accepting": False,
         "allow_sensitive_actions": False,
         "session_policy": "ACTIVE",
@@ -41,7 +41,7 @@ STATE_METADATA = {
     "RESTRICTED": {
         "symbol": "R",
         "label": "Restricted",
-        "description": "Sensitive actions blocked due to failed verification.",
+        "description": "Sensitive actions are blocked after failed checks.",
         "accepting": False,
         "allow_sensitive_actions": False,
         "session_policy": "ACTIVE",
@@ -49,7 +49,7 @@ STATE_METADATA = {
     "LOCKED": {
         "symbol": "L",
         "label": "Locked",
-        "description": "Account locked and all active sessions revoked.",
+        "description": "Account is locked and all sessions have been signed out.",
         "accepting": False,
         "allow_sensitive_actions": False,
         "session_policy": "REVOKED",
@@ -57,7 +57,7 @@ STATE_METADATA = {
     "RECOVERY": {
         "symbol": "V",
         "label": "Recovery",
-        "description": "Identity verification in progress for locked account.",
+        "description": "Account is locked while recovery checks are in progress.",
         "accepting": False,
         "allow_sensitive_actions": False,
         "session_policy": "REVOKED",
@@ -65,7 +65,7 @@ STATE_METADATA = {
     "RESTORED_MONITORING": {
         "symbol": "S",
         "label": "Restored Monitoring",
-        "description": "Account restored with old sessions revoked under monitoring.",
+        "description": "Access is restored under monitoring, with old sessions signed out.",
         "accepting": True,
         "allow_sensitive_actions": True,
         "session_policy": "REVOKED",
@@ -94,29 +94,29 @@ TRANSITIONS = {
     ("NORMAL", "new_device"): ("MONITORING", "Allow with added checks"),
 
     # From MONITORING
-    ("MONITORING", "normal_login"): ("NORMAL", "Return to normal status"),
+    ("MONITORING", "normal_login"): ("NORMAL", "Back to normal access"),
     ("MONITORING", "new_device"): ("MONITORING", "Continue monitoring"),
     ("MONITORING", "risk_increases"): ("MFA_CHALLENGE", "Require MFA"),
 
     # From MFA_CHALLENGE
-    ("MFA_CHALLENGE", "mfa_passed"): ("MONITORING", "Permit monitored access"),
+    ("MFA_CHALLENGE", "mfa_passed"): ("MONITORING", "MFA passed. Allow monitored access"),
     ("MFA_CHALLENGE", "mfa_failed"): ("RESTRICTED", "Block sensitive actions"),
 
     # From RESTRICTED
-    ("RESTRICTED", "normal_login"): ("RESTRICTED", "Maintain restrictions"),
-    ("RESTRICTED", "continued_activity"): ("LOCKED", "Block access and revoke sessions"),
+    ("RESTRICTED", "normal_login"): ("RESTRICTED", "Keep account restricted"),
+    ("RESTRICTED", "continued_activity"): ("LOCKED", "Lock account and sign out all sessions"),
 
     # From LOCKED
-    ("LOCKED", "verified_recovery"): ("RECOVERY", "Begin recovery verification"),
+    ("LOCKED", "verified_recovery"): ("RECOVERY", "Start account recovery"),
 
     # From RECOVERY
-    ("RECOVERY", "verification_passed"): ("RESTORED_MONITORING", "Revoke old sessions and restore"),
-    ("RECOVERY", "verification_failed"): ("LOCKED", "Recovery failed; keep account locked"),
+    ("RECOVERY", "verification_passed"): ("RESTORED_MONITORING", "Recovery passed. Restore access and sign out old sessions"),
+    ("RECOVERY", "verification_failed"): ("LOCKED", "Recovery failed. Keep account locked"),
 
     # From RESTORED_MONITORING
-    ("RESTORED_MONITORING", "monitoring_complete"): ("NORMAL", "Return to normal status"),
-    ("RESTORED_MONITORING", "new_device"): ("MONITORING", "Flag unusual activity"),
-    ("RESTORED_MONITORING", "risk_increases"): ("LOCKED", "High risk during restoration; lock account"),
+    ("RESTORED_MONITORING", "monitoring_complete"): ("NORMAL", "Monitoring done. Back to normal access"),
+    ("RESTORED_MONITORING", "new_device"): ("MONITORING", "Unusual activity noticed. Keep monitoring"),
+    ("RESTORED_MONITORING", "risk_increases"): ("LOCKED", "High risk during recovery. Lock account"),
 }
 
 
@@ -154,7 +154,7 @@ def process_event(current_state: str, event: str) -> dict:
         "previous_state": current_state,
         "event": event,
         "next_state": current_state,
-        "response": f"Blocked unsafe transition: '{event}' is not permitted in state {current_state}.",
+        "response": f"{event} isn't allowed while {meta['label']}.",
         "session_status": meta["session_policy"],
         "sensitive_actions_allowed": meta["allow_sensitive_actions"],
     }
@@ -171,9 +171,9 @@ def classify_scenario(payload: dict, current_state: str = "NORMAL") -> tuple[str
 
     user_report = payload.get("user_report", False)
     if not isinstance(user_report, bool):
-        raise ValueError("user_report must be a boolean.")
+        raise ValueError("user_report must be true or false.")
     if user_report:
-        return "risk_increases", "User-generated security report escalated to high risk."
+        return "risk_increases", "User reported suspicious activity"
 
     login_result = payload.get("login_result", "success")
     if login_result not in {"success", "failed"}:
@@ -199,33 +199,33 @@ def classify_scenario(payload: dict, current_state: str = "NORMAL") -> tuple[str
         if current_state == "RESTRICTED":
             return (
                 "continued_activity",
-                "Repeated failures or malicious IP while restricted classified as continued_activity.",
+                "Repeated failures or a malicious IP while Restricted",
             )
         return (
             "risk_increases",
-            "Repeated login failures (>=3) or malicious IP classified as risk_increases.",
+            "3+ failed logins or a malicious IP",
         )
 
     if login_result == "failed":
         if current_state == "RESTRICTED":
             return (
                 "continued_activity",
-                "Failed login while restricted classified as continued_activity.",
+                "Failed login while Restricted",
             )
         return (
             "new_device" if current_state == "NORMAL" else "risk_increases",
-            "Failed login attempt escalated for additional verification.",
+            "Failed login attempt",
         )
 
     if device_status == "new" or location_status == "unusual" or ip_reputation == "suspicious":
         return (
             "new_device",
-            "New device, unusual location, or suspicious IP classified as new_device.",
+            "New device, unusual location, or suspicious IP",
         )
 
     return (
         "normal_login",
-        "Successful login from known device, normal location, and clean IP classified as normal_login.",
+        "Clean login from a known device and location",
     )
 
 
@@ -237,11 +237,11 @@ def check_sensitive_action(current_state: str, action_name: str = "sensitive_act
     meta = STATE_METADATA[current_state]
     allowed = meta["allow_sensitive_actions"]
     if allowed:
-        message = f"Sensitive action '{action_name}' permitted in state {current_state}."
+        message = f"Sensitive action '{action_name}' is allowed in {current_state}."
     elif current_state == "MFA_CHALLENGE":
-        message = f"Sensitive action '{action_name}' paused: complete MFA challenge first."
+        message = f"Finish MFA first before running '{action_name}'."
     else:
-        message = f"Sensitive action '{action_name}' blocked in state {current_state}."
+        message = f"Sensitive action '{action_name}' is blocked while in {current_state}."
 
     return {
         "action": action_name,
