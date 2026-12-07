@@ -103,7 +103,7 @@
                 <span id="actionBadge" class="pill active">Allowed</span>
             </div>
         </div>
-        <div id="responseBox" class="alert">Pick an account and try an event or scenario below.</div>
+        <div id="responseBox" class="alert">Select an event or scenario below.</div>
     </div>
 
     <div class="card">
@@ -564,7 +564,7 @@
             const tbody = document.getElementById('logTable');
             const logs = data.logs || [];
             if (logs.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#4C4974;">No audit log entries yet. Trigger an event above to start recording!</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#4C4974;">No audit log entries yet.</td></tr>';
             } else {
                 tbody.innerHTML = logs.map(log => `
                     <tr>
