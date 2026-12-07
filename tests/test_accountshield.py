@@ -167,7 +167,7 @@ class AccountShieldTestCase(unittest.TestCase):
         acc_res = self.client.get("/api/accounts")
         self.assertEqual(acc_res.status_code, 200)
         usernames = [a["username"] for a in acc_res.get_json()["accounts"]]
-        self.assertEqual(usernames, ["alice_student", "bob_faculty", "test_user"])
+        self.assertEqual(usernames, ["juan_faculty", "juli_student", "test_user"])
 
         self._post_event("new_device")
         report_res = self.client.post(
@@ -182,7 +182,7 @@ class AccountShieldTestCase(unittest.TestCase):
         """Clearing audit history deletes logs without changing FSM state or other accounts."""
         self._post_event("new_device", username="test_user")
         self._post_event("risk_increases", username="test_user")
-        self._post_event("new_device", username="alice_student")
+        self._post_event("new_device", username="juli_student")
 
         # Clear only test_user's audit logs
         clear_res = self.client.delete(
@@ -196,19 +196,19 @@ class AccountShieldTestCase(unittest.TestCase):
         self.assertEqual(clear_data["state"], "MFA_CHALLENGE")
         self.assertFalse(clear_data["cleared_all"])
 
-        # alice_student's state and logs remain intact
-        alice_status = self.client.get("/api/status?username=alice_student").get_json()
-        self.assertEqual(alice_status["state"], "MONITORING")
-        self.assertEqual(len(alice_status["logs"]), 1)
+        # juli_student's state and logs remain intact
+        juli_status = self.client.get("/api/status?username=juli_student").get_json()
+        self.assertEqual(juli_status["state"], "MONITORING")
+        self.assertEqual(len(juli_status["logs"]), 1)
 
         # Clear all accounts' logs while preserving states
         clear_all_res = self.client.post("/api/audit-logs/clear", json={"all": True})
         self.assertEqual(clear_all_res.status_code, 200)
         self.assertEqual(clear_all_res.get_json()["deleted_count"], 1)
         self.assertTrue(clear_all_res.get_json()["cleared_all"])
-        alice_after = self.client.get("/api/status?username=alice_student").get_json()
-        self.assertEqual(alice_after["state"], "MONITORING")
-        self.assertEqual(alice_after["logs"], [])
+        juli_after = self.client.get("/api/status?username=juli_student").get_json()
+        self.assertEqual(juli_after["state"], "MONITORING")
+        self.assertEqual(juli_after["logs"], [])
 
         # Error handling for unknown user, non-boolean 'all', and malformed JSON
         self.assertEqual(
@@ -231,10 +231,10 @@ class AccountShieldTestCase(unittest.TestCase):
 
     def test_multi_account_isolation_and_ui_elements(self):
         """Multi-account state isolation and required UI elements in index.html."""
-        self._post_event("new_device", username="alice_student")
-        alice_state = self.client.get("/api/status?username=alice_student").get_json()["state"]
+        self._post_event("new_device", username="juli_student")
+        juli_state = self.client.get("/api/status?username=juli_student").get_json()["state"]
         test_state = self.client.get("/api/status?username=test_user").get_json()["state"]
-        self.assertEqual(alice_state, "MONITORING")
+        self.assertEqual(juli_state, "MONITORING")
         self.assertEqual(test_state, "NORMAL")
 
         page = self.client.get("/")
@@ -249,8 +249,11 @@ class AccountShieldTestCase(unittest.TestCase):
             "Validate &amp; Classify Simulator",
             "Delete History",
             "No audit log entries yet.",
+            "Show All Buttons",
+            'id="showAllButtons"',
         ]:
             self.assertIn(marker, html)
+        self.assertNotIn('id="showAllButtons" checked', html)
 
 
 if __name__ == "__main__":

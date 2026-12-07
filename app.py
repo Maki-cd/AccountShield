@@ -32,17 +32,17 @@ def create_app(db_name: str | Path = db.DB_NAME) -> Flask:
             return {}, None
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
-            return None, (jsonify({"error": "Request body must be a valid JSON object."}), 400)
+            return None, (jsonify({"error": "Send a valid JSON object in the request body."}), 400)
         return data, None
 
     def _resolve_account(username: str | None) -> tuple[dict | None, tuple | None]:
         """Look up an account by username (defaulting to DEFAULT_USER)."""
         target = username or db.DEFAULT_USER
         if not isinstance(target, str) or not target.strip():
-            return None, (jsonify({"error": "Invalid username."}), 400)
+            return None, (jsonify({"error": "Please enter a valid username."}), 400)
         account = db.get_account(target, db_name=_get_db())
         if account is None:
-            return None, (jsonify({"error": f"Account '{target}' not found."}), 404)
+            return None, (jsonify({"error": f"Could not find account '{target}'."}), 404)
         return account, None
 
     def _build_status_payload(username: str) -> dict:
@@ -98,7 +98,7 @@ def create_app(db_name: str | Path = db.DB_NAME) -> Flask:
         if not is_valid_event(event):
             return (
                 jsonify({
-                    "error": f"Invalid event '{event}'. Must be one of: {sorted(VALID_EVENTS)}",
+                    "error": f"Invalid event '{event}'. Valid events: {sorted(VALID_EVENTS)}",
                 }),
                 400,
             )
@@ -137,7 +137,7 @@ def create_app(db_name: str | Path = db.DB_NAME) -> Flask:
 
         action_name = data.get("action", "change_password")
         if not isinstance(action_name, str) or not action_name.strip():
-            return jsonify({"error": "action must be a non-empty string."}), 400
+            return jsonify({"error": "Please provide a valid action name."}), 400
 
         check = check_sensitive_action(account["current_state"], action_name=action_name.strip())
         check["username"] = account["username"]
@@ -152,7 +152,7 @@ def create_app(db_name: str | Path = db.DB_NAME) -> Flask:
 
         clear_all = data.get("all", False)
         if not isinstance(clear_all, bool):
-            return jsonify({"error": "'all' must be a boolean."}), 400
+            return jsonify({"error": "'all' must be true or false."}), 400
 
         account, err = _resolve_account(data.get("username"))
         if err:
