@@ -80,9 +80,22 @@
         .node-sub { font-family: var(--font-mono); font-size: 9.5px; fill: var(--text-muted); text-anchor: middle; }
         .edge-line { stroke: #64748B; stroke-width: 1.7; fill: none; marker-end: url(#arrow); }
         .edge-text { font-family: var(--font-mono); font-size: 9px; fill: var(--text-primary); font-weight: 500; paint-order: stroke; stroke: #FFFFFF; stroke-width: 4.5px; stroke-linejoin: round; }
+        body.split-open { max-width: 1580px; }
+        .workspace-layout { display: flex; align-items: flex-start; gap: 1.35rem; }
+        .main-pane { flex: 1; min-width: 0; }
+        .login-drawer { width: 440px; flex-shrink: 0; position: sticky; top: 1.5rem; padding: 1rem 1.1rem; }
+        .drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; }
+        .login-frame { width: 100%; height: 680px; border: none; border-radius: 12px; background: #FFFFFF; }
+        button.reset.is-open { background: #EEF2FF; border-color: var(--accent-iris); color: var(--accent-iris-dark); }
+        @media (max-width: 1080px) {
+            .workspace-layout { flex-direction: column; }
+            .login-drawer { width: 100%; position: static; }
+        }
     </style>
 </head>
 <body>
+    <div class="workspace-layout">
+    <div class="main-pane">
     <div class="card">
         <div class="header">
             <div>
@@ -91,7 +104,10 @@
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.6rem;">
                     <label for="accountSelect" style="font-size:0.85rem; color:var(--text-muted); font-weight:600;">Active account:</label>
                     <select id="accountSelect" onchange="switchAccount()"></select>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.55rem; margin-top:0.6rem;">
                     <button class="reset" onclick="resetDemo()">Reset Account</button>
+                    <button id="loginSimToggleBtn" class="reset" type="button" onclick="toggleLoginDrawer()">Account Login Simulation</button>
                 </div>
             </div>
             <div class="status-box">
@@ -246,47 +262,35 @@
         </div>
 
         <div class="card">
-            <h3>Validate &amp; Classify Simulator</h3>
+            <h3>Account Login Simulation Settings</h3>
             <div class="form-grid">
                 <div class="field">
-                    <label for="loginResult">Login Result</label>
-                    <select id="loginResult">
-                        <option value="success">Success</option>
-                        <option value="failed">Failed</option>
-                    </select>
-                </div>
-                <div class="field">
-                    <label for="failedAttempts">Failed Attempts</label>
-                    <input id="failedAttempts" type="number" min="0" value="0" />
-                </div>
-                <div class="field">
                     <label for="deviceStatus">Device</label>
-                    <select id="deviceStatus">
+                    <select id="deviceStatus" onchange="saveSimulationSettings()">
                         <option value="known">Known</option>
                         <option value="new">New</option>
                     </select>
                 </div>
                 <div class="field">
                     <label for="locationStatus">Location</label>
-                    <select id="locationStatus">
+                    <select id="locationStatus" onchange="saveSimulationSettings()">
                         <option value="normal">Normal</option>
                         <option value="unusual">Unusual</option>
                     </select>
                 </div>
                 <div class="field">
                     <label for="ipReputation">IP Category</label>
-                    <select id="ipReputation">
+                    <select id="ipReputation" onchange="saveSimulationSettings()">
                         <option value="clean">Clean</option>
                         <option value="suspicious">Suspicious</option>
                         <option value="malicious">Malicious</option>
                     </select>
                 </div>
                 <div class="field">
-                    <label><input type="checkbox" id="userReport" /> User Report</label>
+                    <label><input type="checkbox" id="userReport" onchange="saveSimulationSettings()" /> User Report</label>
                 </div>
             </div>
             <div style="margin-top:0.85rem; display:flex; gap:0.65rem; flex-wrap:wrap;">
-                <button onclick="runClassifiedScenario()">Run Scenario</button>
                 <button class="reset" onclick="testSensitiveAction()">Test Sensitive Action</button>
             </div>
         </div>
@@ -332,6 +336,16 @@
             <button id="deleteHistoryBtn" class="danger-btn" onclick="deleteHistory()">Delete History</button>
         </div>
     </div>
+    </div>
+
+    <aside id="loginDrawer" class="card login-drawer" style="display:none;">
+        <div class="drawer-head">
+            <h3 style="margin:0;">Account Login Simulation</h3>
+            <button class="reset" type="button" onclick="toggleLoginDrawer()" style="padding:0.35rem 0.75rem; font-size:0.82rem;">Close</button>
+        </div>
+        <iframe id="loginFrame" class="login-frame" title="Account Login Simulation"></iframe>
+    </aside>
+    </div>
 
     <script>
         let currentUsername = 'test_user';
@@ -366,13 +380,56 @@
             updateUI(data);
         }
 
+        const SETTINGS_KEY = 'accountshield_sim_settings';
+
+        function saveSimulationSettings() {
+            const settings = {
+                device_status: document.getElementById('deviceStatus').value,
+                location_status: document.getElementById('locationStatus').value,
+                ip_reputation: document.getElementById('ipReputation').value,
+                user_report: document.getElementById('userReport').checked,
+            };
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+        }
+
+        function loadSimulationSettings() {
+            const raw = localStorage.getItem(SETTINGS_KEY);
+            if (!raw) return;
+            try {
+                const s = JSON.parse(raw);
+                if (s.device_status) document.getElementById('deviceStatus').value = s.device_status;
+                if (s.location_status) document.getElementById('locationStatus').value = s.location_status;
+                if (s.ip_reputation) document.getElementById('ipReputation').value = s.ip_reputation;
+                document.getElementById('userReport').checked = Boolean(s.user_report);
+            } catch (e) {
+                localStorage.removeItem(SETTINGS_KEY);
+            }
+        }
+
         function resetSimulatorInputs() {
-            document.getElementById('loginResult').value = 'success';
-            document.getElementById('failedAttempts').value = '0';
             document.getElementById('deviceStatus').value = 'known';
             document.getElementById('locationStatus').value = 'normal';
             document.getElementById('ipReputation').value = 'clean';
             document.getElementById('userReport').checked = false;
+            saveSimulationSettings();
+        }
+
+        function renderSettingsAvailability(state) {
+            const deviceEl = document.getElementById('deviceStatus');
+            const locEl = document.getElementById('locationStatus');
+            const ipEl = document.getElementById('ipReputation');
+            const reportEl = document.getElementById('userReport');
+
+            const canEditContext = state === 'NORMAL' || state === 'MONITORING' || state === 'RESTORED_MONITORING';
+            const canEscalate = state === 'MONITORING' || state === 'RESTORED_MONITORING';
+
+            deviceEl.disabled = !canEditContext;
+            locEl.disabled = !canEditContext;
+            ipEl.disabled = !canEditContext;
+            reportEl.disabled = !canEscalate;
+            if (!canEscalate) {
+                reportEl.checked = false;
+            }
         }
 
         function switchAccount() {
@@ -394,33 +451,6 @@
                 return;
             }
             showBanner(data.result.response, data.result.allowed);
-            updateUI(data);
-        }
-
-        async function runClassifiedScenario() {
-            const payload = {
-                username: currentUsername,
-                login_result: document.getElementById('loginResult').value,
-                failed_attempts: parseInt(document.getElementById('failedAttempts').value || '0', 10),
-                device_status: document.getElementById('deviceStatus').value,
-                location_status: document.getElementById('locationStatus').value,
-                ip_reputation: document.getElementById('ipReputation').value,
-                user_report: document.getElementById('userReport').checked
-            };
-            const res = await fetch('/api/classify-event', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                showBanner(data.error || 'Could not classify that scenario.', false);
-                return;
-            }
-            const bannerText = data.result.allowed
-                ? `${data.classification_reason} -> ${data.classified_event}: ${data.result.response}.`
-                : `${data.classification_reason} maps to ${data.result.response}`;
-            showBanner(bannerText, data.result.allowed);
             updateUI(data);
         }
 
@@ -470,6 +500,10 @@
             }
             document.getElementById('showAllButtons').checked = false;
             resetSimulatorInputs();
+            const frame = document.getElementById('loginFrame');
+            if (frame && frame.contentWindow) {
+                frame.contentWindow.postMessage({ type: 'accountshield:reset' }, '*');
+            }
             showBanner(`Account '${currentUsername}' is back in Normal with an active session.`, true);
             updateUI(data);
         }
@@ -521,6 +555,7 @@
             const state = data.state;
             currentState = state;
             renderEventButtons();
+            renderSettingsAvailability(state);
             const badge = document.getElementById('stateBadge');
             badge.textContent = STATE_LABELS[state] || state;
             badge.className = 'badge ' + state;
@@ -580,7 +615,40 @@
             }
         }
 
+        function toggleLoginDrawer() {
+            const drawer = document.getElementById('loginDrawer');
+            const btn = document.getElementById('loginSimToggleBtn');
+            const frame = document.getElementById('loginFrame');
+            const isOpening = drawer.style.display === 'none' || drawer.style.display === '';
+
+            if (isOpening) {
+                if (!frame.getAttribute('src')) {
+                    frame.setAttribute('src', '/login');
+                }
+                drawer.style.display = 'block';
+                document.body.classList.add('split-open');
+                btn.classList.add('is-open');
+            } else {
+                drawer.style.display = 'none';
+                document.body.classList.remove('split-open');
+                btn.classList.remove('is-open');
+            }
+        }
+
+        window.addEventListener('message', event => {
+            if (!event.data || event.data.type !== 'accountshield:sync') return;
+            if (event.data.username) {
+                const select = document.getElementById('accountSelect');
+                const hasOption = Array.from(select.options).some(opt => opt.value === event.data.username);
+                if (hasOption) {
+                    currentUsername = event.data.username;
+                }
+            }
+            loadStatus();
+        });
+
         async function init() {
+            loadSimulationSettings();
             await loadFsmDefinition();
             await loadStatus();
         }
