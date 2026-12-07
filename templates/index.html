@@ -5,23 +5,47 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AccountShield FSM</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; background: #f8fafc; color: #1e293b; }
-        .card { background: white; padding: 1.5rem; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
-        .header { display: flex; justify-content: space-between; align-items: center; }
-        .badge { padding: 0.5rem 1rem; border-radius: 999px; font-weight: bold; font-size: 1rem; }
+        body { font-family: system-ui, -apple-system, sans-serif; max-width: 1080px; margin: 1.5rem auto; padding: 0 1rem; background: #f8fafc; color: #1e293b; }
+        .card { background: white; padding: 1.25rem 1.5rem; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 1.25rem; }
+        .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
+        .status-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+        .badge { padding: 0.45rem 0.9rem; border-radius: 999px; font-weight: 700; font-size: 0.9rem; }
+        .pill { padding: 0.35rem 0.75rem; border-radius: 999px; font-weight: 600; font-size: 0.8rem; background: #e2e8f0; color: #334155; }
+        .pill.active { background: #dcfce7; color: #166534; }
+        .pill.revoked { background: #fee2e2; color: #991b1b; }
         .NORMAL, .RESTORED_MONITORING { background: #dcfce7; color: #166534; }
         .MONITORING, .MFA_CHALLENGE, .RECOVERY { background: #fef9c3; color: #854d0e; }
         .RESTRICTED, .LOCKED { background: #fee2e2; color: #991b1b; }
         .alert { padding: 0.75rem 1rem; border-radius: 6px; margin-top: 1rem; background: #e2e8f0; font-weight: 500; }
         .alert.blocked { background: #fee2e2; color: #991b1b; }
-        .btn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.75rem; margin-top: 1rem; }
-        button { padding: 0.65rem 1rem; border: none; border-radius: 6px; background: #2563eb; color: white; font-weight: 600; cursor: pointer; }
+        .alert.ok { background: #dcfce7; color: #166534; }
+        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; }
+        .btn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.65rem; margin-top: 0.75rem; }
+        .role-title { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; margin: 0 0 0.25rem 0; }
+        button { padding: 0.6rem 0.9rem; border: none; border-radius: 6px; background: #2563eb; color: white; font-weight: 600; cursor: pointer; font-size: 0.88rem; }
         button:hover { background: #1d4ed8; }
+        button.admin-btn { background: #7c3aed; }
+        button.admin-btn:hover { background: #6d28d9; }
+        button.danger-btn { background: #dc2626; }
+        button.danger-btn:hover { background: #b91c1c; }
         button.reset { background: #64748b; }
         button.reset:hover { background: #475569; }
-        table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
-        th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #e2e8f0; }
+        select, input[type="number"] { padding: 0.45rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; background: white; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-top: 0.75rem; align-items: end; }
+        .field label { display: block; font-size: 0.78rem; font-weight: 600; color: #475569; margin-bottom: 0.25rem; }
+        .field select, .field input[type="number"] { width: 100%; box-sizing: border-box; }
+        table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.88rem; }
+        th, td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid #e2e8f0; }
         th { background: #f1f5f9; }
+        tr.active-row { background: #eff6ff; font-weight: 600; }
+        .svg-wrap { overflow-x: auto; margin-top: 0.5rem; }
+        svg.fsm-diagram { width: 100%; min-width: 820px; height: 340px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+        .node-circle { fill: #ffffff; stroke: #475569; stroke-width: 2; transition: all 0.2s; }
+        .node-active .node-circle { fill: #dbeafe; stroke: #2563eb; stroke-width: 3.5; }
+        .node-label { font-size: 12px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+        .node-sub { font-size: 10px; fill: #475569; text-anchor: middle; }
+        .edge-line { stroke: #64748b; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+        .edge-text { font-size: 10px; fill: #334155; font-weight: 600; paint-order: stroke; stroke: #f8fafc; stroke-width: 4px; stroke-linejoin: round; }
     </style>
 </head>
 <body>
@@ -29,29 +53,211 @@
         <div class="header">
             <div>
                 <h2 style="margin:0;">AccountShield FSM</h2>
-                <small>Account: <strong>test_user</strong></small>
+                <div style="margin-top:0.35rem;">
+                    <label for="accountSelect" style="font-size:0.85rem; color:#475569;">Account:</label>
+                    <select id="accountSelect" onchange="switchAccount()"></select>
+                </div>
             </div>
-            <div>
+            <div class="status-group">
                 <span id="stateBadge" class="badge NORMAL">NORMAL</span>
-                <button class="reset" onclick="resetDemo()" style="margin-left: 10px;">Reset</button>
+                <span id="sessionBadge" class="pill active">Session: ACTIVE</span>
+                <span id="actionBadge" class="pill active">Sensitive Actions: Permitted</span>
+                <button class="reset" onclick="resetDemo()">Reset</button>
             </div>
         </div>
-        <div id="responseBox" class="alert">System ready. Trigger an event below.</div>
+        <div id="responseBox" class="alert">System ready. Trigger an event or simulate a scenario below.</div>
     </div>
 
     <div class="card">
-        <h3 style="margin-top:0;">Event Simulator</h3>
-        <div class="btn-grid">
-            <button onclick="sendEvent('normal_login')">Normal Login</button>
-            <button onclick="sendEvent('new_device')">New Device / Location</button>
-            <button onclick="sendEvent('risk_increases')">Risk Increases</button>
-            <button onclick="sendEvent('mfa_passed')">MFA Passed</button>
-            <button onclick="sendEvent('mfa_failed')">MFA Failed</button>
-            <button onclick="sendEvent('continued_activity')">Continued Activity</button>
-            <button onclick="sendEvent('verified_recovery')">Verified Recovery</button>
-            <button onclick="sendEvent('verification_passed')">Verification Passed</button>
-            <button onclick="sendEvent('monitoring_complete')">Monitoring Complete</button>
+        <h3 style="margin-top:0;">Live FSM State Diagram</h3>
+        <div class="svg-wrap">
+            <svg class="fsm-diagram" viewBox="0 0 1000 340">
+                <defs>
+                    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+                    </marker>
+                </defs>
+
+                <!-- Self-loops -->
+                <path d="M 82 70 C 68 30, 122 30, 108 69" class="edge-line" />
+                <text x="95" y="28" class="edge-text" text-anchor="middle">n (normal_login)</text>
+
+                <path d="M 272 70 C 258 30, 312 30, 298 69" class="edge-line" />
+                <text x="285" y="28" class="edge-text" text-anchor="middle">u (new_device)</text>
+
+                <path d="M 652 70 C 638 30, 692 30, 678 69" class="edge-line" />
+                <text x="665" y="28" class="edge-text" text-anchor="middle">n (normal_login)</text>
+
+                <!-- Top Row Transitions -->
+                <path d="M 133 98 L 245 98" class="edge-line" />
+                <text x="190" y="90" class="edge-text" text-anchor="middle">u (new_device)</text>
+
+                <path d="M 248 118 Q 190 148 132 118" class="edge-line" />
+                <text x="190" y="148" class="edge-text" text-anchor="middle">n (normal_login)</text>
+
+                <path d="M 323 98 L 435 98" class="edge-line" />
+                <text x="380" y="90" class="edge-text" text-anchor="middle">h (risk_increases)</text>
+
+                <path d="M 438 116 Q 380 140 322 116" class="edge-line" />
+                <text x="386" y="146" class="edge-text" text-anchor="middle">p (mfa_passed)</text>
+
+                <path d="M 513 105 L 625 105" class="edge-line" />
+                <text x="570" y="96" class="edge-text" text-anchor="middle">f (mfa_failed)</text>
+
+                <path d="M 703 105 L 815 105" class="edge-line" />
+                <text x="760" y="96" class="edge-text" text-anchor="middle">c (continued_activity)</text>
+
+                <!-- Lockout & Recovery Transitions -->
+                <path d="M 829 133 L 772 195" class="edge-line" />
+                <text x="782" y="156" class="edge-text" text-anchor="end">r (verified_recovery)</text>
+
+                <path d="M 776 206 Q 832 188 848 144" class="edge-line" />
+                <text x="838" y="218" class="edge-text" text-anchor="middle">x (verification_failed)</text>
+
+                <path d="M 706 225 L 515 225" class="edge-line" />
+                <text x="610" y="216" class="edge-text" text-anchor="middle">v (verification_passed)</text>
+
+                <!-- Restored Monitoring Transitions -->
+                <path d="M 438 222 Q 210 218 105 144" class="edge-line" />
+                <text x="230" y="228" class="edge-text" text-anchor="middle">n (monitoring_complete)</text>
+
+                <path d="M 443 212 Q 355 194 314 132" class="edge-line" />
+                <text x="342" y="192" class="edge-text" text-anchor="end">u (new_device)</text>
+
+                <path d="M 502 250 C 620 345, 975 320, 893 118" class="edge-line" />
+                <text x="745" y="318" class="edge-text" text-anchor="middle">h (risk_increases)</text>
+
+                <!-- Nodes -->
+                <g id="node-NORMAL" transform="translate(95,105)">
+                    <circle r="36" class="node-circle" />
+                    <circle r="31" fill="none" stroke="#166534" stroke-width="1.5" />
+                    <text y="-2" class="node-label">N</text>
+                    <text y="12" class="node-sub">NORMAL</text>
+                </g>
+
+                <g id="node-MONITORING" transform="translate(285,105)">
+                    <circle r="36" class="node-circle" />
+                    <text y="-2" class="node-label">M</text>
+                    <text y="12" class="node-sub">MONITORING</text>
+                </g>
+
+                <g id="node-MFA_CHALLENGE" transform="translate(475,105)">
+                    <circle r="36" class="node-circle" />
+                    <text y="-2" class="node-label">C</text>
+                    <text y="12" class="node-sub">MFA</text>
+                </g>
+
+                <g id="node-RESTRICTED" transform="translate(665,105)">
+                    <circle r="36" class="node-circle" />
+                    <text y="-2" class="node-label">R</text>
+                    <text y="12" class="node-sub">RESTRICTED</text>
+                </g>
+
+                <g id="node-LOCKED" transform="translate(855,105)">
+                    <circle r="36" class="node-circle" />
+                    <text y="-2" class="node-label">L</text>
+                    <text y="12" class="node-sub">LOCKED</text>
+                </g>
+
+                <g id="node-RECOVERY" transform="translate(745,225)">
+                    <circle r="36" class="node-circle" />
+                    <text y="-2" class="node-label">V</text>
+                    <text y="12" class="node-sub">RECOVERY</text>
+                </g>
+
+                <g id="node-RESTORED_MONITORING" transform="translate(475,225)">
+                    <circle r="36" class="node-circle" />
+                    <circle r="31" fill="none" stroke="#166534" stroke-width="1.5" />
+                    <text y="-2" class="node-label">S</text>
+                    <text y="12" class="node-sub">RESTORED</text>
+                </g>
+            </svg>
         </div>
+    </div>
+
+    <div class="grid-2">
+        <div class="card">
+            <h3 style="margin-top:0;">Event Controls (Role-Separated)</h3>
+            <p class="role-title">User Actions</p>
+            <div class="btn-grid">
+                <button onclick="sendEvent('normal_login')">Normal Login</button>
+                <button onclick="sendEvent('new_device')">New Device / Location</button>
+                <button onclick="sendEvent('mfa_passed')">MFA Passed</button>
+                <button onclick="sendEvent('mfa_failed')">MFA Failed</button>
+                <button onclick="sendEvent('verified_recovery')">Verified Recovery</button>
+            </div>
+
+            <p class="role-title" style="margin-top:1.1rem;">Administrator / Security Controls</p>
+            <div class="btn-grid">
+                <button class="admin-btn" onclick="sendEvent('risk_increases')">Risk Increases</button>
+                <button class="admin-btn" onclick="sendEvent('continued_activity')">Continued Activity</button>
+                <button class="admin-btn" onclick="sendEvent('verification_passed')">Verification Passed</button>
+                <button class="danger-btn" onclick="sendEvent('verification_failed')">Verification Failed</button>
+                <button class="admin-btn" onclick="sendEvent('monitoring_complete')">Monitoring Complete</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3 style="margin-top:0;">Validate &amp; Classify Simulator</h3>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="loginResult">Login Result</label>
+                    <select id="loginResult">
+                        <option value="success">Success</option>
+                        <option value="failed">Failed</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="failedAttempts">Failed Attempts</label>
+                    <input id="failedAttempts" type="number" min="0" value="0" />
+                </div>
+                <div class="field">
+                    <label for="deviceStatus">Device</label>
+                    <select id="deviceStatus">
+                        <option value="known">Known</option>
+                        <option value="new">New</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="locationStatus">Location</label>
+                    <select id="locationStatus">
+                        <option value="normal">Normal</option>
+                        <option value="unusual">Unusual</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="ipReputation">IP Category</label>
+                    <select id="ipReputation">
+                        <option value="clean">Clean</option>
+                        <option value="suspicious">Suspicious</option>
+                        <option value="malicious">Malicious</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label><input type="checkbox" id="userReport" /> User Security Report</label>
+                </div>
+            </div>
+            <div style="margin-top:0.85rem; display:flex; gap:0.65rem; flex-wrap:wrap;">
+                <button onclick="runClassifiedScenario()">Validate, Classify &amp; Run</button>
+                <button class="reset" onclick="testSensitiveAction()">Test Sensitive Action</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;">FSM Transition Table</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Current State</th>
+                    <th>Event</th>
+                    <th>Symbol</th>
+                    <th>Next State</th>
+                    <th>Response</th>
+                </tr>
+            </thead>
+            <tbody id="transitionTable"></tbody>
+        </table>
     </div>
 
     <div class="card">
@@ -60,6 +266,7 @@
             <thead>
                 <tr>
                     <th>Time</th>
+                    <th>Account</th>
                     <th>From</th>
                     <th>Event</th>
                     <th>To</th>
@@ -69,55 +276,198 @@
             </thead>
             <tbody id="logTable"></tbody>
         </table>
+        <div style="margin-top:0.85rem; display:flex; justify-content:flex-end;">
+            <button id="deleteHistoryBtn" class="danger-btn" onclick="deleteHistory()">Delete History</button>
+        </div>
     </div>
 
     <script>
-        async function loadStatus() {
-            const res = await fetch('/api/status');
+        let currentUsername = 'test_user';
+        let fsmTransitions = [];
+
+        function escapeHtml(value) {
+            return String(value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        async function loadFsmDefinition() {
+            const res = await fetch('/api/fsm');
             const data = await res.json();
-            updateUI(data.state, data.logs);
+            fsmTransitions = data.transitions || [];
+        }
+
+        async function loadStatus() {
+            const res = await fetch('/api/status?username=' + encodeURIComponent(currentUsername));
+            const data = await res.json();
+            updateUI(data);
+        }
+
+        function switchAccount() {
+            currentUsername = document.getElementById('accountSelect').value;
+            loadStatus();
         }
 
         async function sendEvent(eventName) {
             const res = await fetch('/api/event', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ event: eventName })
+                body: JSON.stringify({ username: currentUsername, event: eventName })
             });
             const data = await res.json();
-            const box = document.getElementById('responseBox');
-            box.textContent = data.result.response;
-            box.className = data.result.allowed ? 'alert' : 'alert blocked';
-            updateUI(data.state, data.logs);
+            if (!res.ok) {
+                showBanner(data.error || 'Request failed.', false);
+                return;
+            }
+            showBanner(data.result.response, data.result.allowed);
+            updateUI(data);
+        }
+
+        async function runClassifiedScenario() {
+            const payload = {
+                username: currentUsername,
+                login_result: document.getElementById('loginResult').value,
+                failed_attempts: parseInt(document.getElementById('failedAttempts').value || '0', 10),
+                device_status: document.getElementById('deviceStatus').value,
+                location_status: document.getElementById('locationStatus').value,
+                ip_reputation: document.getElementById('ipReputation').value,
+                user_report: document.getElementById('userReport').checked
+            };
+            const res = await fetch('/api/classify-event', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showBanner(data.error || 'Classification failed.', false);
+                return;
+            }
+            showBanner(
+                `Classified as "${data.classified_event}" (${data.classification_reason}) -> ${data.result.response}`,
+                data.result.allowed
+            );
+            updateUI(data);
+        }
+
+        async function testSensitiveAction() {
+            const res = await fetch('/api/check-action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: currentUsername, action: 'change_password' })
+            });
+            const data = await res.json();
+            showBanner(data.message || data.error, Boolean(data.allowed));
+        }
+
+        async function deleteHistory() {
+            if (!confirm(`Delete audit log history for '${currentUsername}'? Current FSM state will be preserved.`)) {
+                return;
+            }
+            const res = await fetch('/api/audit-logs/clear', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: currentUsername })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showBanner(data.error || 'Failed to delete audit log history.', false);
+                return;
+            }
+            showBanner(`Audit log history cleared for '${currentUsername}' (${data.deleted_count} entries removed; state '${data.state}' preserved).`, true);
+            updateUI(data);
         }
 
         async function resetDemo() {
-            const res = await fetch('/api/reset', { method: 'POST' });
+            const res = await fetch('/api/reset', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: currentUsername })
+            });
             const data = await res.json();
-            document.getElementById('responseBox').textContent = 'Account reset to NORMAL.';
-            document.getElementById('responseBox').className = 'alert';
-            updateUI(data.state, data.logs);
+            if (!res.ok) {
+                showBanner(data.error || 'Reset failed.', false);
+                return;
+            }
+            showBanner(`Account '${currentUsername}' reset to NORMAL (Session ACTIVE).`, true);
+            updateUI(data);
         }
 
-        function updateUI(state, logs) {
+        function showBanner(message, isOk) {
+            const box = document.getElementById('responseBox');
+            box.textContent = message;
+            box.className = isOk ? 'alert ok' : 'alert blocked';
+        }
+
+        function updateUI(data) {
+            const state = data.state;
             const badge = document.getElementById('stateBadge');
             badge.textContent = state;
             badge.className = 'badge ' + state;
 
-            const tbody = document.getElementById('logTable');
-            tbody.innerHTML = logs.map(log => `
-                <tr>
-                    <td>${log.timestamp}</td>
-                    <td>${log.previous_state}</td>
-                    <td><code>${log.event}</code></td>
-                    <td><strong>${log.next_state}</strong></td>
-                    <td>${log.allowed ? '✅ Allowed' : '⛔ Blocked'}</td>
-                    <td>${log.response}</td>
+            const sessionBadge = document.getElementById('sessionBadge');
+            const sessionStatus = data.session_status || 'ACTIVE';
+            sessionBadge.textContent = 'Session: ' + sessionStatus;
+            sessionBadge.className = 'pill ' + (sessionStatus === 'ACTIVE' ? 'active' : 'revoked');
+
+            const actionBadge = document.getElementById('actionBadge');
+            const actionsOk = Boolean(data.sensitive_actions_allowed);
+            actionBadge.textContent = 'Sensitive Actions: ' + (actionsOk ? 'Permitted' : 'Blocked');
+            actionBadge.className = 'pill ' + (actionsOk ? 'active' : 'revoked');
+
+            if (Array.isArray(data.accounts)) {
+                const select = document.getElementById('accountSelect');
+                select.innerHTML = data.accounts.map(acc =>
+                    `<option value="${escapeHtml(acc.username)}" ${acc.username === data.username ? 'selected' : ''}>${escapeHtml(acc.username)} (${escapeHtml(acc.current_state)})</option>`
+                ).join('');
+            }
+
+            // Highlight active state in SVG diagram
+            document.querySelectorAll('g[id^="node-"]').forEach(el => {
+                el.classList.remove('node-active');
+            });
+            const activeNode = document.getElementById('node-' + state);
+            if (activeNode) activeNode.classList.add('node-active');
+
+            // Render transition table with active-state rows highlighted
+            const transitionBody = document.getElementById('transitionTable');
+            transitionBody.innerHTML = fsmTransitions.map(row => `
+                <tr class="${row.current_state === state ? 'active-row' : ''}">
+                    <td>${escapeHtml(row.current_state)}</td>
+                    <td><code>${escapeHtml(row.event)}</code></td>
+                    <td><code>${escapeHtml(row.event_symbol)}</code></td>
+                    <td><strong>${escapeHtml(row.next_state)}</strong></td>
+                    <td>${escapeHtml(row.response)}</td>
                 </tr>
             `).join('');
+
+            const tbody = document.getElementById('logTable');
+            const logs = data.logs || [];
+            if (logs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#64748b;">No audit log entries yet.</td></tr>';
+            } else {
+                tbody.innerHTML = logs.map(log => `
+                    <tr>
+                        <td>${escapeHtml(log.timestamp)}</td>
+                        <td>${escapeHtml(log.username)}</td>
+                        <td>${escapeHtml(log.previous_state)}</td>
+                        <td><code>${escapeHtml(log.event)}</code></td>
+                        <td><strong>${escapeHtml(log.next_state)}</strong></td>
+                        <td>${log.allowed ? 'Allowed' : 'Blocked'}</td>
+                        <td>${escapeHtml(log.response)}</td>
+                    </tr>
+                `).join('');
+            }
         }
 
-        loadStatus();
+        async function init() {
+            await loadFsmDefinition();
+            await loadStatus();
+        }
+
+        init();
     </script>
 </body>
 </html>
