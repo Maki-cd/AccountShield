@@ -3,121 +3,213 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AccountShield FSM</title>
+    <title>AccountShield FSM — Live Takeover Simulator</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; background: #f8fafc; color: #1e293b; }
-        .card { background: white; padding: 1.5rem; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
-        .header { display: flex; justify-content: space-between; align-items: center; }
-        .badge { padding: 0.5rem 1rem; border-radius: 999px; font-weight: bold; font-size: 1rem; }
-        .NORMAL, .RESTORED_MONITORING { background: #dcfce7; color: #166534; }
-        .MONITORING, .MFA_CHALLENGE, .RECOVERY { background: #fef9c3; color: #854d0e; }
-        .RESTRICTED, .LOCKED { background: #fee2e2; color: #991b1b; }
-        .alert { padding: 0.75rem 1rem; border-radius: 6px; margin-top: 1rem; background: #e2e8f0; font-weight: 500; }
-        .alert.blocked { background: #fee2e2; color: #991b1b; }
-        .btn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.75rem; margin-top: 1rem; }
-        button { padding: 0.65rem 1rem; border: none; border-radius: 6px; background: #2563eb; color: white; font-weight: 600; cursor: pointer; }
-        button:hover { background: #1d4ed8; }
-        button.reset { background: #64748b; }
-        button.reset:hover { background: #475569; }
-        table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
-        th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #e2e8f0; }
-        th { background: #f1f5f9; }
+        * { box-sizing: border-box; }
+        body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #f8fafc; }
+        .topbar { background: #1e293b; padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+        .grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 1.5rem; padding: 1.5rem; max-width: 1350px; margin: 0 auto; }
+        .panel { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 1.5rem; }
+        .portal { background: #ffffff; color: #0f172a; }
+        h2, h3 { margin-top: 0; }
+        label { display: block; font-size: 0.85rem; font-weight: 600; margin: 0.75rem 0 0.25rem; }
+        input, select { width: 100%; padding: 0.6rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; }
+        button { padding: 0.65rem 1rem; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; margin-top: 0.75rem; }
+        .btn-primary { background: #2563eb; color: white; width: 100%; }
+        .btn-danger { background: #dc2626; color: white; }
+        .btn-warn { background: #d97706; color: white; }
+        .btn-muted { background: #475569; color: white; }
+        .banner { padding: 0.75rem; border-radius: 6px; margin-bottom: 1rem; font-size: 0.9rem; font-weight: 500; }
+        .banner-ok { background: #dcfce7; color: #166534; }
+        .banner-warn { background: #fef9c3; color: #854d0e; }
+        .banner-err { background: #fee2e2; color: #991b1b; }
+        .states-strip { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.75rem 0 1rem; }
+        .state-pill { padding: 0.4rem 0.65rem; border-radius: 8px; font-size: 0.8rem; font-weight: 700; background: #0f172a; border: 2px solid #334155; color: #94a3b8; }
+        .state-pill.active { background: #2563eb; border-color: #60a5fa; color: white; transform: scale(1.05); }
+        .state-pill.accepting { border-style: double; border-width: 4px; }
+        .tape { background: #0f172a; padding: 0.75rem; border-radius: 8px; font-family: monospace; font-size: 0.95rem; border: 1px solid #334155; margin-bottom: 1rem; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        th, td { padding: 0.5rem; border-bottom: 1px solid #334155; text-align: left; }
+        th { color: #94a3b8; }
+        .hint { font-size: 0.8rem; color: #64748b; margin-top: 0.5rem; }
     </style>
 </head>
 <body>
-    <div class="card">
-        <div class="header">
-            <div>
-                <h2 style="margin:0;">AccountShield FSM</h2>
-                <small>Account: <strong>test_user</strong></small>
-            </div>
-            <div>
-                <span id="stateBadge" class="badge NORMAL">NORMAL</span>
-                <button class="reset" onclick="resetDemo()" style="margin-left: 10px;">Reset</button>
-            </div>
-        </div>
-        <div id="responseBox" class="alert">System ready. Trigger an event below.</div>
+    <div class="topbar">
+        <div><strong>AccountShield FSM</strong> — Account Takeover & DFA Simulator</div>
+        <button class="btn-muted" style="margin:0;" onclick="resetAll()">Reset Simulation</button>
     </div>
 
-    <div class="card">
-        <h3 style="margin-top:0;">Event Simulator</h3>
-        <div class="btn-grid">
-            <button onclick="sendEvent('normal_login')">Normal Login</button>
-            <button onclick="sendEvent('new_device')">New Device / Location</button>
-            <button onclick="sendEvent('risk_increases')">Risk Increases</button>
-            <button onclick="sendEvent('mfa_passed')">MFA Passed</button>
-            <button onclick="sendEvent('mfa_failed')">MFA Failed</button>
-            <button onclick="sendEvent('continued_activity')">Continued Activity</button>
-            <button onclick="sendEvent('verified_recovery')">Verified Recovery</button>
-            <button onclick="sendEvent('verification_passed')">Verification Passed</button>
-            <button onclick="sendEvent('monitoring_complete')">Monitoring Complete</button>
+    <div class="grid">
+        <!-- LEFT SIDE: SIMULATED USER / ATTACKER PORTAL -->
+        <div class="panel portal">
+            <h3>Simulated Account Portal</h3>
+            <div id="portalAlert"></div>
+            <div id="portalView"></div>
         </div>
-    </div>
 
-    <div class="card">
-        <h3 style="margin-top:0;">Audit Log</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th>Time</th>
-                    <th>From</th>
-                    <th>Event</th>
-                    <th>To</th>
-                    <th>Status</th>
-                    <th>Response</th>
-                </tr>
-            </thead>
-            <tbody id="logTable"></tbody>
-        </table>
+        <!-- RIGHT SIDE: LIVE DFA / ADMIN MONITOR -->
+        <div class="panel">
+            <h3>Live Finite Automaton Monitor</h3>
+            <div style="font-size:0.85rem; color:#cbd5e1;">
+                <code>M = (Q, Σ, δ, N, F)</code>  | 
+                Accepting Set <code>F = {N, S}</code>  | 
+                Status: <strong id="acceptBadge"></strong>
+            </div>
+
+            <div class="states-strip" id="statesStrip"></div>
+
+            <div class="tape">
+                <strong>Input Tape (w ∈ Σ*):</strong> <span id="tapeText">ε (empty)</span>
+            </div>
+
+            <h4 style="margin: 0.5rem 0;">Transition Log — δ(q, a) = q'</h4>
+            <div style="max-height: 360px; overflow-y: auto;">
+                <table>
+                    <thead>
+                        <tr><th>Time</th><th>δ(q, a)</th><th>q'</th><th>Classified Action</th><th>Response</th></tr>
+                    </thead>
+                    <tbody id="logBody"></tbody>
+                </table>
+            </div>
+        </div>
     </div>
 
     <script>
-        async function loadStatus() {
-            const res = await fetch('/api/status');
-            const data = await res.json();
-            updateUI(data.state, data.logs);
-        }
+        const ALL_STATES = [
+            { id: 'N', name: 'N: Normal', accepting: true },
+            { id: 'M', name: 'M: Monitoring', accepting: false },
+            { id: 'C', name: 'C: MFA', accepting: false },
+            { id: 'R', name: 'R: Restricted', accepting: false },
+            { id: 'L', name: 'L: Locked', accepting: false },
+            { id: 'V', name: 'V: Recovery', accepting: false },
+            { id: 'S', name: 'S: Restored', accepting: true },
+        ];
 
-        async function sendEvent(eventName) {
-            const res = await fetch('/api/event', {
+        async function api(url, body = {}) {
+            const res = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ event: eventName })
+                body: JSON.stringify(body)
             });
-            const data = await res.json();
-            const box = document.getElementById('responseBox');
-            box.textContent = data.result.response;
-            box.className = data.result.allowed ? 'alert' : 'alert blocked';
-            updateUI(data.state, data.logs);
+            render(await res.json());
         }
 
-        async function resetDemo() {
-            const res = await fetch('/api/reset', { method: 'POST' });
-            const data = await res.json();
-            document.getElementById('responseBox').textContent = 'Account reset to NORMAL.';
-            document.getElementById('responseBox').className = 'alert';
-            updateUI(data.state, data.logs);
+        async function init() {
+            const res = await fetch('/api/status');
+            render(await res.json());
         }
 
-        function updateUI(state, logs) {
-            const badge = document.getElementById('stateBadge');
-            badge.textContent = state;
-            badge.className = 'badge ' + state;
+        function resetAll() { api('/api/reset'); }
 
-            const tbody = document.getElementById('logTable');
-            tbody.innerHTML = logs.map(log => `
-                <tr>
-                    <td>${log.timestamp}</td>
-                    <td>${log.previous_state}</td>
-                    <td><code>${log.event}</code></td>
-                    <td><strong>${log.next_state}</strong></td>
-                    <td>${log.allowed ? '✅ Allowed' : '⛔ Blocked'}</td>
-                    <td>${log.response}</td>
-                </tr>
+        function render(data) {
+            // 1. Update DFA Monitor (Right Panel)
+            document.getElementById('acceptBadge').innerHTML = data.in_accepting_set
+                ? '<span style="color:#4ade80;">q ∈ F (Safe / Accepting)</span>'
+                : '<span style="color:#f87171;">q ∉ F (Under Risk / Non-Accepting)</span>';
+
+            document.getElementById('statesStrip').innerHTML = ALL_STATES.map(s => `
+                <div class="state-pill ${s.id === data.state ? 'active' : ''} ${s.accepting ? 'accepting' : ''}">
+                    ${s.name}
+                </div>
             `).join('');
+
+            document.getElementById('tapeText').textContent = data.input_tape || 'ε (empty)';
+
+            document.getElementById('logBody').innerHTML = data.logs.map(l => `
+                <tr>
+                    <td>${l.timestamp}</td>
+                    <td><code>δ(${l.previous_state}, '${l.symbol}')</code></td>
+                    <td><strong>${l.next_state}</strong></td>
+                    <td>${l.action_desc}</td>
+                    <td style="color:${l.allowed ? '#86efac' : '#fca5a5'}">${l.response}</td>
+                </tr>
+            `).join('') || '<tr><td colspan="5" style="color:#64748b;">No transitions yet.</td></tr>';
+
+            // 2. Update Portal Alert
+            const alertDiv = document.getElementById('portalAlert');
+            if (data.last_result) {
+                const cls = data.last_result.allowed ? 'banner-ok' : 'banner-err';
+                alertDiv.innerHTML = `<div class="banner ${cls}">${data.last_result.response}</div>`;
+            } else {
+                alertDiv.innerHTML = '';
+            }
+
+            // 3. Render Simulated Portal View based on DFA State
+            const view = document.getElementById('portalView');
+
+            if (data.state === 'C') {
+                view.innerHTML = `
+                    <div class="banner banner-warn"><strong>MFA Challenge Required</strong> — Suspicious login paused.</div>
+                    <label>Enter 6-Digit OTP Code</label>
+                    <input id="otpInput" placeholder="e.g. 123456">
+                    <button class="btn-primary" onclick="api('/api/mfa', { otp: document.getElementById('otpInput').value })">Verify OTP</button>
+                    <div class="hint">Demo hint: Enter <b>123456</b> to pass (<code>p</code>), or anything else to fail (<code>f</code>).</div>
+                `;
+            } else if (data.state === 'L') {
+                view.innerHTML = `
+                    <div class="banner banner-err"><strong>Account Locked (State L)</strong> — All sessions revoked.</div>
+                    <p style="font-size:0.9rem;">Try logging in below to prove the DFA blocks unsafe transitions, or start recovery.</p>
+                    <button class="btn-muted" style="width:100%;" onclick="api('/api/login', { password: 'secret123', device: 'trusted', location: 'Manila, PH' })">
+                        Attempt Normal Login While Locked (Blocked)
+                    </button>
+                    <button class="btn-warn" style="width:100%;" onclick="api('/api/recovery', { step: 'request' })">
+                        Submit Verified Recovery Request (r)
+                    </button>
+                `;
+            } else if (data.state === 'V') {
+                view.innerHTML = `
+                    <div class="banner banner-warn"><strong>Identity Recovery Verification (State V)</strong></div>
+                    <label>Enter Identity Verification Code</label>
+                    <input id="recInput" placeholder="e.g. VERIFY-2026">
+                    <button class="btn-primary" onclick="api('/api/recovery', { step: 'verify', code: document.getElementById('recInput').value })">
+                        Complete Verification
+                    </button>
+                    <div class="hint">Demo hint: Enter <b>VERIFY-2026</b> to pass (<code>v</code>), or anything else to fail (<code>x</code>).</div>
+                `;
+            } else if (data.is_logged_in) {
+                const stateBanner = data.state === 'R'
+                    ? `<div class="banner banner-err">Account is <b>RESTRICTED</b>. Attempting sensitive changes will trigger a lockout.</div>`
+                    : data.state === 'M' || data.state === 'S'
+                    ? `<div class="banner banner-warn">Session active under <b>${data.state_label}</b>.</div>`
+                    : `<div class="banner banner-ok">Welcome back, <b>test_user</b> (NORMAL).</div>`;
+
+                view.innerHTML = `
+                    ${stateBanner}
+                    <button class="btn-primary" onclick="api('/api/action', { action: 'view_profile' })">View Profile (Normal Activity: n)</button>
+                    <button class="btn-danger" style="width:100%;" onclick="api('/api/action', { action: 'Change Password / Email' })">
+                        Change Password & Recovery Email (Sensitive)
+                    </button>
+                    <button class="btn-muted" style="width:100%;" onclick="api('/api/action', { action: 'logout' })">Log Out</button>
+                `;
+            } else {
+                view.innerHTML = `
+                    <label>Username</label>
+                    <input value="test_user" disabled>
+                    <label>Password</label>
+                    <input id="pw" type="password" value="secret123">
+                    <label>Simulated Device</label>
+                    <select id="dev">
+                        <option value="trusted">Trusted Laptop (Recognized)</option>
+                        <option value="unknown">Unknown Android Device</option>
+                    </select>
+                    <label>Simulated Location</label>
+                    <select id="loc">
+                        <option value="Manila, PH">Manila, PH (Home)</option>
+                        <option value="Moscow, RU">Moscow, RU (Foreign)</option>
+                        <option value="Lagos, NG">Lagos, NG (Foreign)</option>
+                    </select>
+                    <button class="btn-primary" onclick="api('/api/login', {
+                        password: document.getElementById('pw').value,
+                        device: document.getElementById('dev').value,
+                        location: document.getElementById('loc').value
+                    })">Sign In</button>
+                    <div class="hint">Valid password: <b>secret123</b>. Try wrong passwords or foreign locations to simulate an attacker.</div>
+                `;
+            }
         }
 
-        loadStatus();
+        init();
     </script>
 </body>
 </html>
